@@ -5,44 +5,45 @@
 <p align="center"><a href="README.md">简体中文</a> · English</p>
 
 <p align="center">
-  Read notifications, monitor system load, control app audio, and track Claude and Codex usage from your Mac's notch.<br>
-  A piano cat changes speed with CPU load and adds floating notes while music plays.
+  <b>Bring your Mac's notch to life.</b><br>
+  A little piano cat that runs with your CPU and sings along to your music.<br>
+  System monitoring, notifications, AI usage tracking, and a per-app audio mixer, all built into your notch.
 </p>
 
 <p align="center"><img src="docs/images/notch-hero.gif" alt="The closed notch: the piano cat speeds up from idle, goes into warp past the exclamation mark and the ring, stops hard, then sings while media plays" width="612"></p>
 
 ---
 
-NekoNotch started from [Boring Notch](https://github.com/TheBoredTeam/boring.notch) `v2.8-rc.2` and is now an independent project. Features inherited from upstream, such as music playback, the calendar and the file shelf, are described in [README.upstream.md](README.upstream.md).
+NekoNotch started from [Boring Notch](https://github.com/TheBoredTeam/boring.notch) v2.8-rc.2 and is now an independent project. For inherited features such as media controls, the calendar, and the file shelf, see [README.upstream.md](README.upstream.md).
 
-## Download and install
+## Download and Installation
 
-Requires macOS 14 or later.
+**Requires macOS 14 or later.**
 
-### First installation
+### First-time Installation
 
-1. Download the latest `NekoNotch-<version>.zip` from [Releases](https://github.com/1zumiii/NekoNotch/releases), unzip it, and move `NekoNotch.app` to Applications.
-2. The app is not notarized by Apple. Open it the first time by right-clicking it in Finder and choosing Open, or run:
+1. Download the latest version from [Releases](https://github.com/1zumiii/NekoNotch/releases), extract it, and move `NekoNotch.app` to your Applications folder.
+2. NekoNotch is not notarized by Apple. If macOS prevents you from opening it, try right-clicking the app in Finder and choosing Open, or run this command in Terminal:
 
    ```bash
    xattr -dr com.apple.quarantine /Applications/NekoNotch.app
    ```
 
-3. Grant the required permissions listed under [Permissions](#permissions).
+3. Grant the permissions required for the features you want to use. See [Permissions](#permissions) for details.
 
-### Updates and permissions
+### Updates
 
-When a new version is out, the About page and the menu bar menu link to it. The app never downloads or installs updates itself.
+When a new version is available, a download link appears in the menu bar menu and the About page. NekoNotch does not automatically download or install updates.
 
-To update, replace the old version in Applications. Starting with 1.1.1, releases use a fixed signing certificate. macOS identifies the app by its bundle ID and certificate, preserving permissions across updates.
+To update, simply replace the existing app in your Applications folder. Since version 1.1.1, releases have used a consistent signing certificate, allowing system permissions to carry over between updates.
 
-Accessibility, Full Disk Access and other permissions must be granted again when updating from 1.1.0 or switching between a local build and a release. Version 1.1.0 used ad-hoc signing, which ties permissions to the code hash. Local builds and releases use different certificates. To grant permissions again, remove NekoNotch from the relevant permission lists in System Settings, then add it back.
+Updating from 1.1.0 or switching between a locally built version and an official release may require granting permissions again. If a previously authorized feature stops working, remove NekoNotch from the relevant permission list in System Settings and add it back.
 
 ## Features
 
-### Piano cat
+### Piano Cat
 
-While no media plays, a pixel cat with a piano keyboard for a body runs on the right of the closed notch, with a starry sky of the same width on the left.
+A little pixel-art cat that lives in your notch and keeps pace with your Mac.
 
 <div align="center">
 <table>
@@ -57,46 +58,46 @@ While no media plays, a pixel cat with a piano keyboard for a body runs on the r
 </table>
 </div>
 
-The cat and stars speed up as CPU load rises. At the warp threshold (70% by default), a red exclamation mark flashes three times, the cat passes through a blue ring, and the stars turn into light streaks. When load falls 10 percentage points below the threshold, the cat sits back and stops hard. The stars slide to a stop in three steps, and the cat resumes running after about a second. Warp can be turned off in the settings.
-
-The sky has three depth layers, with closer stars appearing larger, brighter and faster. Stars vary in brightness and color, including white, pale yellow and pale blue. They pass behind the notch and exit on the other side, accompanied by twinkling and occasional shooting stars.
-
-- Speed and warp: each speed limit can be set separately, with defaults of 3× idle speed for the cat and 5.5× for the stars. With warp enabled, both reach their top speeds at the warp threshold. With warp disabled, they reach them at full load.
-- Media: the cat can replace the waveform beside the album art and emit colored notes in alternating forward and backward directions. Intervals, angles and sway vary randomly, and notes traveling in the same direction do not overlap. Enabling "Notes follow the volume" produces more notes as volume rises. This requires the realtime audio waveform.
-- Notifications: the cat runs beside a notification's icon.
-- Preview: the settings page has a full-width preview and test buttons that show the idle, speed-up, warp, full load and singing states in the preview and on the notch at the same time. Each test lasts 15 seconds.
-- Menu avoidance: when the left side of the notch covers app menus, moving the pointer over it collapses that side to reveal them. This also works while media plays or a notification shows, and the cat keeps its place and its motion. The left side expands again after the pointer leaves the menu bar and all menus are closed.
+- **CPU-driven animation:** The harder your Mac works, the faster the cat runs. At a configurable CPU threshold, it enters warp speed, then brakes and returns to normal as the load drops.
+- **Dynamic starfield:** A layered starfield with twinkling stars and occasional shooting stars.
+- **Music companion:** Replace the traditional audio waveform with a singing cat and colorful floating notes. Notes can also respond to audio volume.
+- **Notification companion:** The cat keeps running alongside incoming notification icons.
+- **Menu avoidance:** Move your pointer over an obstructed application menu to reveal it. The notch restores itself when you are done.
+- **Customization:** Adjust the cat and starfield speeds independently, customize warp behavior and note effects, and preview different animation states in Settings.
 
 <p align="center"><img src="docs/images/menu-avoidance.gif" alt="The starry wing folds away as the pointer comes over it, uncovering the Help menu" width="420"><br>Menu avoidance</p>
 
-Core Animation and particle emitters handle animation playback. Paths are calculated when notes and shooting stars appear, and CPU load is read every 2 seconds. At idle, the app uses about 0.5% CPU.
+Lightweight animations bring character to your notch while keeping resource usage low.
 
-### System monitor
+### System Monitor
 
-Hovering over the cat or clicking it opens the system monitor. This can be turned off in settings.
+Hover over or click the piano cat to see how your Mac is doing.
 
 <p align="center"><img src="docs/images/screenshot-system-monitor.png" alt="System monitor panel" width="602"></p>
 
-- Live load: the top half shows CPU, memory and network as large figures, each with the last 60 seconds drawn as a line. Clicking one shows its breakdown in place.
-- Device status: the bottom half shows storage, the battery (health, cycle count and temperature) and the apps using the most energy.
-- History: a reading is taken every 2 seconds while the panel is closed and every second while it is open, so the panel opens with the last minute already drawn.
-- Network speed counts only Wi-Fi and Ethernet interfaces, so VPN traffic is not counted twice. Energy use is read by the XPC helper.
+- Monitor CPU, memory, and network usage in real time, with detailed breakdowns just a click away.
+- View the last 60 seconds of activity as soon as the panel opens.
+- Check available storage, battery health, cycle count, and temperature.
+- See which applications are using the most energy.
+
+Network monitoring counts only Wi-Fi and Ethernet traffic to avoid double-counting VPN traffic. The system monitor shortcut can be disabled in Settings.
 
 ### Notifications
 
-Notifications can appear right in the notch. An app's system banners can be turned off while its notifications still show in the notch.
+Bring notifications into the notch for a less cluttered desktop.
 
 <p align="center"><img src="docs/images/notification.gif" alt="A notification opens the notch, stays a moment, and the notch closes again" width="425"></p>
 
-- Banner takeover: system notification banners are read through Accessibility, moved off-screen and shown in the notch instead. The notch opens on its own and closes after 2 to 30 seconds.
-- Database reading: when turned on, the Notification Center database is read directly (this needs Full Disk Access). Notifications from apps whose banners are off still appear, and system banners no longer flash briefly. The source app's icon appears first, and the text follows once the system writes it to the database.
-- Time-sensitive notifications: notifications marked time-sensitive or critical get a rotating rainbow outline and stay twice as long, while the others wait in a queue.
-- App rules: show notifications only from selected apps, or exclude some. An app can also be set to icon only, which shows just its icon on the left of the closed notch.
-- Full screen: while a full-screen app hides the notch, a notification with text scrolls once in a single line below it.
-- Click-through: clicking a notification captured from a banner clicks the system banner, so the app opens the matching conversation or item.
-- Notifications tab: lists the last 50 notifications, newest first. Open the app, remove one, or clear them all. A red dot on the tab icon marks notifications not yet seen.
-- Focus: by default, the notch shows only notifications allowed by the current Focus. Other notifications are saved to history with a moon icon. Settings also allow showing all notifications or hiding them all. Scheduled Focus activation is not detected.
-- Service status: the notification settings show whether the helper, the banner reader and the database reader are running, with a "Restart services" button and test notifications.
+- **Notification takeover:** Incoming notifications automatically expand the notch and remain visible for a configurable duration.
+- **Independent notification display:** With notification database access enabled, notifications can appear in the notch even when system banners are disabled for the source application.
+- **Priority alerts:** Time-sensitive and critical notifications receive an animated rainbow outline and stay visible longer.
+- **Per-app rules:** Choose which applications can display notifications, exclude others, or show only their notification icons.
+- **Full-screen support:** When the notch is hidden, notification text scrolls beneath it.
+- **Click-through:** Open the corresponding conversation or content directly from notifications captured from system banners.
+- **Notification history:** View and manage your last 50 notifications in a dedicated tab.
+- **Focus support:** Respect your current Focus settings by default, with options to customize notification visibility.
+
+Scheduled Focus activation is not currently detected. Notification settings also provide service status, test notifications, and restart controls.
 
 <div align="center">
 <table>
@@ -109,34 +110,46 @@ Notifications can appear right in the notch. An app's system banners can be turn
 
 <p align="center"><img src="docs/images/screenshot-notifications.png" alt="Notifications tab" width="602"><br>Notifications tab</p>
 
-### Dashboard and AI usage
+### Dashboard and AI Usage
 
-The dashboard uses a 12 × 4 grid. Each card's position and size can be changed in settings, such as 4 × 4 or 6 × 2.
+Keep the information you care about in one customizable dashboard.
 
 <p align="center"><img src="docs/images/screenshot-dashboard.png" alt="Dashboard: Claude quota and the AI usage heat map" width="602"></p>
 
-- Claude and Codex quotas: show the proportion of each account's quota used. The Claude card can switch between App and CLI accounts and indicates the sample time and stale data. Data comes from the collector scripts in `scripts/`. See [the collector guide](scripts/AI_USAGE.md) for installation instructions.
-- AI usage: totals Claude and Codex tokens and displays daily usage as a heat map. Claude is orange and Codex is purple. Days with both blend the colors in proportion to usage, with intensity indicating the total. Dates use UTC.
-- Token totals include cache tokens and skip duplicate transcript records. Usage already counted is kept after transcripts are deleted. The totals cover only the sessions this Mac can read, not an account's usage on every device.
+- **Flexible layout:** Arrange and resize cards on a grid to create your own dashboard.
+- **Quota tracking:** Monitor Claude and Codex usage limits, with support for switching between Claude App and CLI accounts.
+- **AI usage tracking:** Track combined token usage across Claude, Codex, and Antigravity (AGY), with a daily activity heatmap.
+- **Usage filtering:** Select a service from the legend to view its individual usage, or hover over a day for detailed usage and percentage breakdowns.
 
-### Mixer
+Each heatmap cell takes the color of the most-used service that day, while color intensity represents total usage.
 
-Per-app volume control built on Core Audio process taps (macOS 14.2 or later).
+Token statistics include cached tokens, exclude duplicate records, and preserve previously recorded usage after session transcripts are deleted. Statistics cover only locally accessible sessions, with daily totals grouped by UTC.
+
+See the [collector setup guide](scripts/AI_USAGE.md) for quota collection and configuration.
+
+### Per-app Audio Mixer
+
+Give every application its own volume controls without constantly adjusting your Mac's system volume.
 
 <p align="center"><img src="docs/images/screenshot-mixer.png" alt="Mixer" width="602"></p>
 
-- Set the volume of each app playing audio, with mute, solo, left/right balance and mono.
-- Route each app to a separate output device. If the device disconnects, audio falls back to the system default and switches back when the device reconnects.
-- Control system output and microphone input, including device, volume and mute.
-- Per-app settings are remembered and can be saved as named scenes to restore later.
-- Live level meters are calculated only while the page is visible. With the page hidden, the mixer uses about 0.2%–0.3% of one core.
+- **Individual audio controls:** Adjust per-app volume, mute, solo, stereo balance, and mono playback.
+- **Per-app audio routing:** Assign different output devices to individual applications. Audio falls back to the system default when a device disconnects and switches back when it reconnects.
+- **Input and output controls:** Manage system audio output and microphone input in one place.
+- **Audio scenes:** Automatically remember per-app settings and save named scenes for quick restoration.
+- **Live level meters:** View individual application audio levels, with metering active only while the mixer is visible.
 
-### More
+The audio mixer requires macOS 14.2 or later.
 
-- Clipboard: the Shelf keeps the last 20 text clipboard entries to copy again or remove. Entries stay in memory only, and content marked as concealed, such as from password managers, is skipped.
-- Battery: low-battery alerts at several thresholds (20%, 10% and 5% by default). An optional charge line under the closed notch shows a sweep of light while charging and glows red when the battery is low.
-- Multicolor waveform: the music waveform can be a looping color animation played by Core Animation, with adjustable speed.
-- Simplified Chinese: the interface is translated into Simplified Chinese, including all new features.
+### More Features
+
+**Clipboard History**
+
+Access, copy, or remove your last 20 text clipboard entries directly from the Shelf. Entries are kept in memory only, and content marked as concealed by password managers or other applications is automatically excluded.
+
+**Battery Alerts**
+
+Customize multiple low-battery thresholds and display a dynamic battery indicator beneath the notch, with a flowing light effect while charging and a red glow when the battery runs low.
 
 <div align="center">
 <table>
@@ -147,21 +160,46 @@ Per-app volume control built on Core Audio process taps (macOS 14.2 or later).
 </table>
 </div>
 
+**Multicolor Waveform**
+
+Add a colorful, animated waveform to media playback, with adjustable color transition speed.
+
 <p align="center"><img src="docs/images/waveform.gif" alt="The multicolor waveform beside the album art while music plays" width="272"><br>Multicolor waveform</p>
 
-## Build from source
+**Simplified Chinese**
 
-Requires macOS 15.6 or later and Xcode 26 or later.
+Full Simplified Chinese localization, including all newly introduced features.
 
-```bash
-git clone https://github.com/1zumiii/NekoNotch.git
-cd NekoNotch
-open boringNotch.xcodeproj
-```
+## Permissions
 
-Open the project in Xcode and run it. By default the build is signed ad hoc, so macOS records permissions against the code hash and asks for Accessibility, Full Disk Access and the others again after every rebuild.
+Depending on the features you enable, NekoNotch may require the following system permissions.
 
-To keep permissions across rebuilds, sign with a fixed certificate. Create a code signing certificate in Keychain Access (self-signed is enough), then create `Configuration/LocalSigning.xcconfig` with its name or SHA-1. The file is listed in `.gitignore` and is never committed:
+| Permission | Purpose |
+| --- | --- |
+| Accessibility | System notification banner takeover |
+| Full Disk Access | Reading the notification database and Focus status |
+| System audio recording | Per-app audio controls and live audio metering |
+| Calendar, Reminders, Camera, and others | Features inherited from Boring Notch |
+
+## Privacy
+
+- Notification history and clipboard entries are stored in memory only and cleared when the app quits.
+- AI quota and usage data is collected locally. NekoNotch does not upload this data.
+- The app uses the GitHub API to check for updates at most once a day by default. Update checks can be disabled in the About page.
+
+## Building from Source
+
+**Build requirements: macOS 15.6 or later and Xcode 26 or later.**
+
+Clone the repository and open the project in Xcode to build and run NekoNotch.
+
+Local builds use ad-hoc signing by default. Accessibility, Full Disk Access, and other system permissions may need to be granted again after rebuilding.
+
+### Persistent Code Signing
+
+To retain system permissions across builds, use a consistent code signing certificate. A self-signed certificate is sufficient.
+
+Create a certificate in Keychain Access and configure it through `Configuration/LocalSigning.xcconfig`. This file is intended for local builds and is excluded from version control.
 
 ```
 CODE_SIGN_IDENTITY = <certificate name or SHA-1>
@@ -170,36 +208,22 @@ CODE_SIGN_STYLE = Manual
 DEVELOPMENT_TEAM =
 ```
 
-Then build with it:
-
-```bash
-xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Release \
-  -xcconfig Configuration/LocalSigning.xcconfig build
-```
-
-The app and its XPC helper use the same certificate. macOS identifies them by bundle ID and certificate, preserving permissions across rebuilds.
-
-## Permissions
-
-| Permission | Used for |
-| --- | --- |
-| Accessibility | Reading system notification banners and moving them off-screen |
-| Full Disk Access | Reading the notification database and the Focus state |
-| System audio recording | Controlling per-app volume and reading audio levels |
-| Calendar, Reminders, Camera, and others | Features inherited from upstream |
-
-## Privacy
-
-- The notification history and the clipboard entries are kept in memory only and cleared when the app quits.
-- Quotas and AI usage are read from files generated by local collector scripts. No data is uploaded.
-- The update check asks the GitHub API (`api.github.com`) for this repository's latest release, at most once a day by default. It can be turned off on the About page.
+The application and its XPC helper use the same signing certificate, allowing macOS to retain existing permissions across rebuilds.
 
 ## Contributing
 
-Issues and pull requests are welcome. See [CHANGELOG.md](CHANGELOG.md) for the changes in each version.
+Issues and pull requests are welcome.
 
-## Credits and license
+For changes in each release, see [CHANGELOG.md](CHANGELOG.md).
 
-Thanks to [Boring Notch](https://github.com/TheBoredTeam/boring.notch) and its contributors, and to the authors of dependencies including [MediaRemoteAdapter](https://github.com/ungive/mediaremote-adapter) and [NotchDrop](https://github.com/Lakr233/NotchDrop). The icon is by [@maxtron95](https://github.com/maxtron95).
+## Acknowledgements
 
-This project keeps the upstream license, GPL-3.0. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
+Thanks to [Boring Notch](https://github.com/TheBoredTeam/boring.notch) and its contributors for laying the foundation for this project.
+
+Special thanks to the authors of [MediaRemoteAdapter](https://github.com/ungive/mediaremote-adapter), [NotchDrop](https://github.com/Lakr233/NotchDrop), and other dependencies, as well as [@maxtron95](https://github.com/maxtron95) for the app icon.
+
+## License
+
+NekoNotch is licensed under GPL-3.0, continuing the license of the original project.
+
+See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for details.
