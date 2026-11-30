@@ -375,7 +375,7 @@ private struct HeatMap: View {
     }
 
     /// Five shades, from a light day to a heavy one.
-    private static let shades = [0.25, 0.45, 0.65, 0.82, 1.0]
+    private static let shades = [0.4, 0.55, 0.7, 0.85, 1.0]
 
     /// The 95th percentile of the visible days' totals (days without usage
     /// left out). A day's shade is the square root of its tokens over this
@@ -411,7 +411,7 @@ private struct HeatMap: View {
 
     private func bubble(for cell: Cell, in size: CGSize) -> some View {
         let usage = days[Self.formatter.string(from: cell.date)] ?? [:]
-        let width: CGFloat = 132
+        let width: CGFloat = 150
         let total = usage.values.reduce(0, +)
         // Providers without usage that day are left out.
         let used = providers.filter { (usage[$0.key] ?? 0) > 0 }
@@ -449,11 +449,14 @@ private struct HeatMap: View {
             Circle().fill(color).frame(width: 5, height: 5)
             Text(verbatim: name).foregroundStyle(color)
             Spacer(minLength: 4)
+            // The numbers keep their full width; only the name may shorten.
             Text(verbatim: ClaudeCodeStatsWidgetView.compact(tokens)).monospacedDigit()
+                .fixedSize()
             Text(verbatim: total > 0 ? "\(Int((tokens / total * 100).rounded()))%" : "–")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .frame(width: 26, alignment: .trailing)
+                .fixedSize()
+                .frame(minWidth: 30, alignment: .trailing)
         }
         .font(.system(size: 9, weight: .semibold, design: .rounded))
         .lineLimit(1)
