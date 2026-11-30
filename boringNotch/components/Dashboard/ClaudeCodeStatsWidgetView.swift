@@ -28,7 +28,7 @@ struct TokenProvider {
     static let all = [
         TokenProvider(key: "claude", name: "Claude", rgb: (0.85, 0.47, 0.34)),
         TokenProvider(key: "codex", name: "Codex", rgb: (0.64, 0.42, 0.92)),
-        TokenProvider(key: "antigravity", name: "Antigravity", rgb: (0.21, 0.74, 0.84)),
+        TokenProvider(key: "antigravity", name: "AGY", rgb: (0.21, 0.74, 0.84)),
     ]
 }
 
@@ -233,8 +233,8 @@ struct ClaudeCodeStatsWidgetView: View {
 }
 
 /// Weeks as columns, Monday to Sunday as rows, newest week on the right. The
-/// shade follows the logarithm of the day's tokens, since a few huge days would
-/// otherwise turn every other day into the faintest square. Hovering a day
+/// shade follows the day's tokens against the 95th percentile of the visible
+/// days, see reference(of:in:). Hovering a day
 /// shows its date and each provider's tokens and share.
 private struct HeatMap: View {
     let days: [String: [String: Double]]
@@ -326,8 +326,7 @@ private struct HeatMap: View {
         GeometryReader { proxy in
             Canvas { context, canvasSize in
                 guard let grid = Self.grid(in: canvasSize) else { return }
-                let peak = days.values.map { tokens(of: $0) }.max() ?? 0
-                let scale = peak > 0 ? log10(1 + peak) : 1
+                let reference = Self.reference(of: grid, in: days)
 
                 for column in 0..<grid.columns {
                     for row in 0..<7 {
@@ -338,9 +337,8 @@ private struct HeatMap: View {
                         if tokens <= 0 {
                             color = Color.white.opacity(0.08)
                         } else {
-                            // Four shades, like the terminal screen.
-                            let level = min(3, Int((log10(1 + tokens) / scale) * 4))
-                            color = (focus ?? Self.leader(of: usage)).color.opacity(0.28 + 0.24 * Double(level))
+                            let level = min(4, Int(min(1, (tokens / reference).squareRoot()) * 5))
+                            color = (focus ?? Self.leader(of: usage)).color.opacity(Self.shades[level])
                         }
                         let rect = grid.rect(column: column, row: row)
                         context.fill(Path(roundedRect: rect, cornerRadius: grid.side * 0.25), with: .color(color))
@@ -376,6 +374,29 @@ private struct HeatMap: View {
         .help("")
     }
 
+    /// Five shades, from a light day to a heavy one.
+    private static let shades = [0.25, 0.45, 0.65, 0.82, 1.0]
+
+    /// The 95th percentile of the visible days' totals (days without usage
+    /// left out). A day's shade is the square root of its tokens over this
+    /// value: the logarithm put nearly every day in the top shade, since daily
+    /// use spans three orders of magnitude, and the maximum lets one huge day
+    /// dim all others. The focused view keeps the reference of all providers,
+    /// so a shade means the same number of tokens in both views.
+    private static func reference(of grid: Grid, in days: [String: [String: Double]]) -> Double {
+        var totals: [Double] = []
+        for column in 0..<grid.columns {
+            for row in 0..<7 {
+                guard let date = grid.date(column: column, row: row) else { continue }
+                let total = (days[formatter.string(from: date)] ?? [:]).values.reduce(0, +)
+                if total > 0 { totals.append(total) }
+            }
+        }
+        guard !totals.isEmpty else { return 1 }
+        totals.sort()
+        return max(1, totals[Int(0.95 * Double(totals.count - 1))])
+    }
+
     /// The day's tokens: all providers, or only the focused one.
     private func tokens(of usage: [String: Double]) -> Double {
         focus.map { usage[$0.key] ?? 0 } ?? usage.values.reduce(0, +)
@@ -390,9 +411,11 @@ private struct HeatMap: View {
 
     private func bubble(for cell: Cell, in size: CGSize) -> some View {
         let usage = days[Self.formatter.string(from: cell.date)] ?? [:]
-        let width: CGFloat = 146
+        let width: CGFloat = 132
         let total = usage.values.reduce(0, +)
-        let height: CGFloat = 33 + 11 * CGFloat(providers.count)
+        // Providers without usage that day are left out.
+        let used = providers.filter { (usage[$0.key] ?? 0) > 0 }
+        let height: CGFloat = 33 + 11 * CGFloat(max(1, used.count))
         // Beside the square, flipped to stay inside the heat map.
         let x = min(max(cell.rect.midX - width / 2, 0), max(size.width - width, 0))
         let below = cell.rect.maxY + 4
@@ -401,9 +424,14 @@ private struct HeatMap: View {
             Text(verbatim: Self.labelFormatter.string(from: cell.date))
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.secondary)
-            ForEach(providers, id: \.key) { provider in
+            ForEach(used, id: \.key) { provider in
                 providerLine(provider.name, usage[provider.key] ?? 0, total, provider.color)
                     .opacity(focus == nil || focus?.key == provider.key ? 1 : 0.45)
+            }
+            if used.isEmpty {
+                Text("No usage")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 7)

@@ -142,10 +142,12 @@ swiftc boringNotch/components/Usage/UsageStore.swift scripts/test-claude-quota.s
   added to that day. The card's tooltip shows how much of the total is
   estimated. Deleted Codex sessions are not recovered.
 
-Orange denotes Claude, violet Codex and cyan Antigravity. Each day takes the
-color of the provider with the most tokens; colors are not blended, since a blend
-of two reads as a fourth provider. The shade follows the day's total. Hovering a
-day shows every provider's tokens and share. Clicking a legend entry narrows the
+Orange denotes Claude, violet Codex and cyan Antigravity (AGY on the card). Each
+day takes the color of the provider with the most tokens; colors are not blended,
+since a blend of two reads as a fourth provider. The shade, one of five, is the
+square root of the day's total over the 95th percentile of the visible days with
+usage; the focused view keeps this reference. Hovering a day shows the tokens
+and share of each provider that has usage that day. Clicking a legend entry narrows the
 card to that provider (its total, its last seven days and its own heat map);
 clicking it again shows all providers. Antigravity appears in the legend once it
 has usage. Hover over the card for provider totals,
