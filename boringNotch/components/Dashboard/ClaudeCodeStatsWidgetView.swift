@@ -28,17 +28,21 @@ struct TokenProvider {
     static let all = [
         TokenProvider(key: "claude", name: "Claude", rgb: (0.85, 0.47, 0.34)),
         TokenProvider(key: "codex", name: "Codex", rgb: (0.64, 0.42, 0.92)),
-        TokenProvider(key: "antigravity", name: "Antigravity", rgb: (0.31, 0.56, 0.96)),
+        TokenProvider(key: "antigravity", name: "Antigravity", rgb: (0.21, 0.74, 0.84)),
     ]
 }
 
-/// Local Claude, Codex and Antigravity totals with a blended-color daily heat map.
+/// Local Claude, Codex and Antigravity totals with a daily heat map. Each day
+/// takes the color of the provider with the most tokens; a legend entry, when
+/// clicked, narrows the card to that provider.
 struct ClaudeCodeStatsWidgetView: View {
     static let tint = TokenProvider.all[0].color
 
     let size: CGSize
 
     @State private var stats: ClaudeCodeStats?
+    /// The provider the card is narrowed to, or nil for all of them.
+    @State private var focus: String?
 
     init(size: CGSize) {
         self.size = size
@@ -107,10 +111,28 @@ struct ClaudeCodeStatsWidgetView: View {
         TokenProvider.all.filter { $0.key == "claude" || $0.key == "codex" || (stats?.totals[$0.key] ?? 0) > 0 }
     }
 
+    private var focused: TokenProvider? { shownProviders.first { $0.key == focus } }
+
+    /// The tokens of the last seven UTC days (today included) of one provider.
+    private func last7(of key: String, in stats: ClaudeCodeStats) -> Double {
+        let cutoff = HeatMap.dayString(Date().addingTimeInterval(-6 * 86_400))
+        return stats.days.filter { $0.key >= cutoff }.values.reduce(0) { $0 + ($1[key] ?? 0) }
+    }
+
     private var legend: some View {
         HStack(spacing: 9) {
             ForEach(shownProviders, id: \.key) { provider in
-                Label(provider.name, systemImage: "circle.fill").foregroundStyle(provider.color)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { focus = focus == provider.key ? nil : provider.key }
+                } label: {
+                    Label(provider.name, systemImage: "circle.fill")
+                        .foregroundStyle(provider.color)
+                        .opacity(focus == nil || focus == provider.key ? 1 : 0.35)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(focus == provider.key ? String(localized: "Show all providers")
+                                            : String(localized: "Show only \(provider.name)"))
             }
         }
         .font(.system(size: 8, weight: .medium))
@@ -123,7 +145,7 @@ struct ClaudeCodeStatsWidgetView: View {
     private var card: some View {
         DashboardCard(icon: "square.grid.3x3.fill", tint: Self.tint, title: title) {
             if let stats {
-                Text(verbatim: String(localized: "7d") + " " + Self.compact(stats.last7))
+                Text(verbatim: String(localized: "7d") + " " + Self.compact(focused.map { last7(of: $0.key, in: stats) } ?? stats.last7))
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -135,19 +157,19 @@ struct ClaudeCodeStatsWidgetView: View {
                 Spacer(minLength: 4)
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: Self.compact(stats.total))
+                        Text(verbatim: Self.compact(focused.map { stats.totals[$0.key] ?? 0 } ?? stats.total))
                             .font(.system(size: 24, weight: .bold, design: .rounded))
-                            .foregroundStyle(Self.tint)
+                            .foregroundStyle(focused?.color ?? Self.tint)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
-                        Text("Total tokens")
+                        Text(verbatim: focused?.name ?? String(localized: "Total tokens"))
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
                     .frame(width: size.width < 220 ? 62 : 74, alignment: .leading)
-                    HeatMap(days: stats.days, providers: shownProviders)
+                    HeatMap(days: stats.days, providers: shownProviders, focus: focused)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .padding(.top, 2)
@@ -213,10 +235,14 @@ struct ClaudeCodeStatsWidgetView: View {
 /// Weeks as columns, Monday to Sunday as rows, newest week on the right. The
 /// shade follows the logarithm of the day's tokens, since a few huge days would
 /// otherwise turn every other day into the faintest square. Hovering a day
-/// shows its date and each provider's tokens; the colors stay blended.
+/// shows its date and each provider's tokens and share.
 private struct HeatMap: View {
     let days: [String: [String: Double]]
     let providers: [TokenProvider]
+    /// When set, only this provider's tokens are drawn, in its color.
+    let focus: TokenProvider?
+
+    static func dayString(_ date: Date) -> String { formatter.string(from: date) }
 
     @State private var hovered: Cell?
 
@@ -300,21 +326,21 @@ private struct HeatMap: View {
         GeometryReader { proxy in
             Canvas { context, canvasSize in
                 guard let grid = Self.grid(in: canvasSize) else { return }
-                let peak = days.values.map { $0.values.reduce(0, +) }.max() ?? 0
+                let peak = days.values.map { tokens(of: $0) }.max() ?? 0
                 let scale = peak > 0 ? log10(1 + peak) : 1
 
                 for column in 0..<grid.columns {
                     for row in 0..<7 {
                         guard let date = grid.date(column: column, row: row) else { continue }
                         let usage = days[Self.formatter.string(from: date)] ?? [:]
-                        let tokens = usage.values.reduce(0, +)
+                        let tokens = tokens(of: usage)
                         let color: Color
                         if tokens <= 0 {
                             color = Color.white.opacity(0.08)
                         } else {
                             // Four shades, like the terminal screen.
                             let level = min(3, Int((log10(1 + tokens) / scale) * 4))
-                            color = Self.blend(usage, total: tokens).opacity(0.28 + 0.24 * Double(level))
+                            color = (focus ?? Self.leader(of: usage)).color.opacity(0.28 + 0.24 * Double(level))
                         }
                         let rect = grid.rect(column: column, row: row)
                         context.fill(Path(roundedRect: rect, cornerRadius: grid.side * 0.25), with: .color(color))
@@ -350,27 +376,22 @@ private struct HeatMap: View {
         .help("")
     }
 
-    /// The providers' legend colors mixed by their share of the day. Mixed days
-    /// are deepened instead of desaturated; pure-provider days keep their legend
-    /// color, and opacity remains tied only to the total token volume.
-    private static func blend(_ usage: [String: Double], total: Double) -> Color {
-        var red = 0.0, green = 0.0, blue = 0.0, concentration = 0.0
-        for provider in TokenProvider.all {
-            let share = min(1, max(0, (usage[provider.key] ?? 0) / total))
-            red += provider.rgb.red * share
-            green += provider.rgb.green * share
-            blue += provider.rgb.blue * share
-            concentration += share * share
-        }
-        // 0 for one provider, 1 for an even split of two (as before), capped at 1.
-        let overlap = min(1, 2 * (1 - concentration))
-        return Color(red: red * (1 - 0.06 * overlap), green: green * (1 - 0.35 * overlap),
-                     blue: blue * (1 - 0.04 * overlap))
+    /// The day's tokens: all providers, or only the focused one.
+    private func tokens(of usage: [String: Double]) -> Double {
+        focus.map { usage[$0.key] ?? 0 } ?? usage.values.reduce(0, +)
+    }
+
+    /// The provider with the most tokens that day. Colors are not blended: a
+    /// blend of two legend colors reads as a fourth provider. The hover bubble
+    /// shows every provider's share.
+    private static func leader(of usage: [String: Double]) -> TokenProvider {
+        TokenProvider.all.max { (usage[$0.key] ?? 0) < (usage[$1.key] ?? 0) } ?? TokenProvider.all[0]
     }
 
     private func bubble(for cell: Cell, in size: CGSize) -> some View {
         let usage = days[Self.formatter.string(from: cell.date)] ?? [:]
-        let width: CGFloat = 124
+        let width: CGFloat = 146
+        let total = usage.values.reduce(0, +)
         let height: CGFloat = 33 + 11 * CGFloat(providers.count)
         // Beside the square, flipped to stay inside the heat map.
         let x = min(max(cell.rect.midX - width / 2, 0), max(size.width - width, 0))
@@ -381,7 +402,8 @@ private struct HeatMap: View {
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.secondary)
             ForEach(providers, id: \.key) { provider in
-                providerLine(provider.name, usage[provider.key] ?? 0, provider.color)
+                providerLine(provider.name, usage[provider.key] ?? 0, total, provider.color)
+                    .opacity(focus == nil || focus?.key == provider.key ? 1 : 0.45)
             }
         }
         .padding(.horizontal, 7)
@@ -394,12 +416,16 @@ private struct HeatMap: View {
         .allowsHitTesting(false)
     }
 
-    private func providerLine(_ name: String, _ tokens: Double, _ color: Color) -> some View {
+    private func providerLine(_ name: String, _ tokens: Double, _ total: Double, _ color: Color) -> some View {
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 5, height: 5)
             Text(verbatim: name).foregroundStyle(color)
             Spacer(minLength: 4)
             Text(verbatim: ClaudeCodeStatsWidgetView.compact(tokens)).monospacedDigit()
+            Text(verbatim: total > 0 ? "\(Int((tokens / total * 100).rounded()))%" : "–")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 26, alignment: .trailing)
         }
         .font(.system(size: 9, weight: .semibold, design: .rounded))
         .lineLimit(1)

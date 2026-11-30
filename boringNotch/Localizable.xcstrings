@@ -9350,6 +9350,26 @@
           }
         }
       }
+    },
+    "Show all providers" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示全部服务商"
+          }
+        }
+      }
+    },
+    "Show only %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只看 %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
