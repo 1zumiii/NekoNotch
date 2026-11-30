@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.0
+
+### Added
+
+- The AI Tokens card counts Antigravity (AGY) beside Claude and Codex, from its local conversation logs.
+- Clicking a provider in the AI Tokens legend narrows the card to it: its total, its last seven days and its own heat map. Clicking it again shows all providers.
+- Hovering a day on the heat map shows the date and each provider's tokens and share of the day. Providers without usage that day are left out.
+- The cat's right wing makes way for app menus too: an app with more menus than fit left of the notch has the rest under the right wing, and that wing folds away the same way as the left one.
+
+### Changed
+
+- The Claude limits follow your use in the desktop app too. A Claude Code hook fetches them from the same source as the desktop app's usage popover, at most every 5 minutes and only while you use Claude, with Claude Code's own sign-in. Before, the card waited for the desktop app's occasional samples or a terminal session, and could stay hours or days behind. After updating, run `python3 scripts/install-ai-usage.py` again, and sign in once with `claude auth login` in Terminal if Claude Code there is signed out.
+- When the Claude App and Claude Code use one account, the card shows one Claude tab with the newer sample. A dashboard setting keeps them apart.
+- Codex is a tab of the quota card, now called AI Quota; the separate Codex widget is gone and its place on the dashboard is kept. The switch uses icons, with the name on hover, and the Codex tab shortens model names such as gpt-6.2-astra to Astra 6.2.
+- Each heat-map day takes the color of the provider with the most tokens instead of a blend, which read as a fourth provider. Antigravity is cyan. The shade, one of five, follows the day's tokens against the busy days in view, so heavy and light days no longer look the same.
+
+### Fixed
+
+- The Codex quota took the time of the export as its sample time, so an old sample looked fresh, and a window kept its old percentage after it had reset. It now uses the sample's own time and shows a reset window at 0%.
+- The collector no longer runs `claude -p /stats` every half hour, which had stopped reporting limits and waited 45 seconds for nothing.
+
 ## 1.2.0
 
 ### Added
