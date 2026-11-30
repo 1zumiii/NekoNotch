@@ -1,18 +1,20 @@
 # Local AI usage for the dashboard
 
-Run `python3 scripts/install-ai-usage.py` on macOS. It copies the three scripts
+Run `python3 scripts/install-ai-usage.py` on macOS. It copies the four scripts
 into `~/Library/Application Support/NekoNotch` (the folder the sandboxed app is
 allowed to read), installs one LaunchAgent, `io.github.1zumiii.nekonotch.ai-usage`,
-that runs `ai-usage-sync.py` every 60 seconds, and registers `claude-statusline.py`
-as the Claude Code status line in `~/.claude/settings.json` (a backup of the file
-is kept beside it). Without Claude Code, the status line is skipped. Each source
-is optional: a missing Claude App, Claude Code or Codex leaves its card empty
-and does not stop the others. Re-run the installer after changing a script; a
+that runs `ai-usage-sync.py` every 60 seconds, and registers two things in
+`~/.claude/settings.json` (a backup of the file is kept beside it):
+`claude-statusline.py` as the Claude Code status line, and `claude-quota.py` as a
+`UserPromptSubmit` and `Stop` hook. Without Claude Code, both are skipped. Each
+source is optional: a missing Claude App, Claude Code, Codex or Antigravity
+leaves its part of the cards empty and does not stop the others. Re-run the installer after changing a script; a
 second run changes nothing. Compressed Codex transcripts require `zstd` on PATH
 or at `/opt/homebrew/bin/zstd`.
 
-Nothing here reads credentials. The folder name is fixed by the app's sandbox
-entitlement, which allows reading only this folder.
+Only `claude-quota.py` reads credentials and uses the network; see "Claude plan
+limits" below. The folder name is fixed by the app's sandbox entitlement, which
+allows reading only this folder.
 
 ## Updating from an earlier installation
 
@@ -39,25 +41,36 @@ subfolder.
 | File | Written by | Card |
 | --- | --- | --- |
 | `claude-app-quota.json` | `ai-usage-sync.py`, from the desktop app's own `~/Library/Application Support/Claude/plan-usage-history.json` | Claude, App |
-| `claude-cli-limits.json` | `claude-statusline.py` after every turn of a Claude Code session; `ai-usage-sync.py` as a fallback | Claude, CLI |
+| `claude-cli-limits.json` | `claude-quota.py` from the Claude Code hooks; `claude-statusline.py` after every turn of a terminal session | Claude, CLI |
 | `codex-usage.json` | `ai-usage-sync.py`, from the newest main Codex session | Codex |
-| `ai-token-stats.json` | `ai-usage-sync.py`, through `ai-token-stats.collect` | AI Tokens (Claude and Codex) |
+| `ai-token-stats.json` | `ai-usage-sync.py`, through `ai-token-stats.collect` | AI Tokens (Claude, Codex and Antigravity) |
 
-## Active and idle periods
+## Claude plan limits
 
-Claude Code runs the status line script after each assistant message, with the
-session JSON on stdin. The script writes the `rate_limits` block (5-hour and
-7-day usage, reset times) to `claude-cli-limits.json` and prints the model,
-context use and both limits for the terminal. While a session is active the
-CLI card therefore follows the conversation. Between sessions, the collector
-can still perform the fallback refresh described below.
-`rate_limits` appears only for claude.ai subscribers and only after the first
-API response of a session, so the file is left alone until then.
+The desktop app writes its usage history only now and then, and the desktop
+app's Code tab neither runs the status line nor renews the terminal sign-in. The
+limits therefore come from the endpoint behind the desktop app's usage popover
+and Claude Code's `/usage`: `claude-quota.py` asks
+`https://api.anthropic.com/api/oauth/usage` and writes the 5-hour and 7-day
+percentages with their reset times to `claude-cli-limits.json`.
 
-The sync script asks `claude -p --no-session-persistence /stats` itself only
-when the limits file is missing or its sample is older than 30 minutes
-(`CLI_FALLBACK_SECONDS`), which covers usage from other machines while no local
-session runs. A failed attempt is not retried for the same interval.
+Nothing polls. Claude Code runs the script as a `UserPromptSubmit` and `Stop`
+hook, in the terminal and in the desktop app's Code tab alike. The hook compares
+two timestamps and returns; when a fetch is due it starts a detached copy, so a
+turn never waits on the network. A fetch is due when the newest sample is at
+least 5 minutes old, and at least 30 minutes after a failed attempt. Without
+Claude use, nothing is fetched and the card shows the last sample as older data.
+
+The request uses Claude Code's own sign-in from the login keychain item
+`Claude Code-credentials`; run `claude auth login` in a terminal once. The
+access token is used as stored. Only an expired token is renewed, the same way
+Claude Code renews it, and the result is written back to the keychain item, so
+Claude Code keeps the same sign-in. Claude Code renews its token shortly before
+it expires, so the script renews it only while no terminal session runs. The
+last error, such as a missing sign-in, is kept in `claude-quota-state.json`.
+
+In a terminal session the status line also writes the `rate_limits` block after
+each assistant message, which keeps the file current between fetches.
 
 The App quota changes only when the desktop app writes a new sample; the
 export keeps the sample's own time. The Codex card is rebuilt only when the
@@ -89,8 +102,8 @@ from the export run, and stores each window's `resetsAt`. Once that time has
 passed the card shows the window at 0%: a new window has started and any newer
 local Codex use would have produced a newer token count. Codex use on another
 machine is not seen until a local session runs. The desktop app writes its history only
-now and then (gaps of hours are normal), so the CLI sample is usually the one
-shown while Claude Code is in use.
+now and then (gaps of hours are normal), so the sample from `claude-quota.py` is
+usually the one shown.
 
 Decoder checks, from the repository root:
 
@@ -109,6 +122,10 @@ swiftc boringNotch/components/Usage/UsageStore.swift scripts/test-claude-quota.s
   `.jsonl.zst` files. Cumulative counter deltas exclude duplicate events. The
   first event uses its last-request count to avoid counting inherited counters.
   Cache and reasoning counts are already included in `total_tokens`.
+- Antigravity reads `~/.gemini/antigravity/brain/<conversation>/.system_generated/logs/transcript.jsonl`.
+  Each model step (`PLANNER_RESPONSE`) counts its uncached input, cache reads and
+  output, once per conversation, step and time. Every model used in Antigravity,
+  including Claude models, counts as Antigravity.
 - Dates use UTC. The last-seven-days figure includes today and the six preceding
   dates. Totals cover local transcripts, not account-wide billing history.
 - Claude Code deletes transcripts after its retention period (30 days by
@@ -125,8 +142,9 @@ swiftc boringNotch/components/Usage/UsageStore.swift scripts/test-claude-quota.s
   added to that day. The card's tooltip shows how much of the total is
   estimated. Deleted Codex sessions are not recovered.
 
-Orange denotes Claude and violet denotes Codex. Mixed days blend their colors
-in proportion to the two token counts. Hover over the card for provider totals,
+Orange denotes Claude, violet Codex and blue Antigravity. Mixed days blend the
+colors in proportion to the token counts. Antigravity appears in the legend once
+it has usage. Hover over the card for provider totals,
 scope, refresh time and read errors.
 
 ## Checks and removal
@@ -137,6 +155,6 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 
 To remove the collector, run
 `launchctl bootout gui/$(id -u)/io.github.1zumiii.nekonotch.ai-usage`, delete its
-plist from `~/Library/LaunchAgents`, and remove the `statusLine` entry from
-`~/.claude/settings.json`. The collected data is in
+plist from `~/Library/LaunchAgents`, and remove the `statusLine` entry and the
+hooks that run `claude-quota.py` from `~/.claude/settings.json`. The collected data is in
 `~/Library/Application Support/NekoNotch`.

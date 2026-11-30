@@ -46,40 +46,27 @@ class StatusLineTests(unittest.TestCase):
         self.assertEqual(statusline.status_text({}), "")
 
 
-class CliFallbackTests(unittest.TestCase):
-    def test_stats_output_parses_both_windows(self):
-        now = datetime(2026, 11, 12, 12, 0, tzinfo=timezone.utc)
-        text = ("Current session: 35% used · resets 2pm (UTC)\n"
-                "Current week (all models): 67.5% used · resets Nov 19 at 1am (UTC)\n"
-                "Current week (Opus): 10% used\n")
-        limits = sync.parse_stats(text, now)
-        self.assertEqual(limits["five_hour"], {"used": 35.0, "resets_at": datetime(2026, 11, 12, 14, tzinfo=timezone.utc).timestamp()})
-        self.assertEqual(limits["seven_day"], {"used": 67.5, "resets_at": datetime(2026, 11, 19, 1, tzinfo=timezone.utc).timestamp()})
-        self.assertIsNone(sync.parse_stats("nothing here"))
+quota = load("claude-quota.py")
 
-    def test_fallback_runs_only_for_a_missing_or_old_file(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            sync.CLI_LIMITS = Path(temporary) / "claude-cli-limits.json"
-            calls = []
 
-            def fetch():
-                calls.append(1)
-                return {"t": 5000, "five_hour": {"used": 1.0, "resets_at": None}}
+class QuotaTests(unittest.TestCase):
+    def test_limits_keep_the_notch_format(self):
+        usage = {"five_hour": {"utilization": 34.0, "resets_at": "2026-11-30T20:10:00.142813+00:00"},
+                 "seven_day": {"utilization": 16, "resets_at": None}, "seven_day_opus": None}
+        self.assertEqual(quota.limits(usage, 1000), {
+            "t": 1000, "five_hour": {"used": 34.0, "resets_at": datetime(2026, 11, 30, 20, 10, 0, 142813, tzinfo=timezone.utc).timestamp()},
+            "seven_day": {"used": 16.0, "resets_at": None}})
+        self.assertIsNone(quota.limits({"five_hour": {"utilization": 120}}, 1))
+        self.assertIsNone(quota.limits(None, 1))
 
-            state = {}
-            self.assertTrue(sync.sync_cli_limits(state, now=5000, fetch=fetch))
-            self.assertEqual(json.loads(sync.CLI_LIMITS.read_text())["t"], 5000)
-            # Fresh from the status line: no spawn.
-            sync.CLI_LIMITS.write_text(json.dumps({"t": 6000}))
-            self.assertFalse(sync.sync_cli_limits(state, now=6000 + sync.CLI_FALLBACK_SECONDS - 1, fetch=fetch))
-            self.assertEqual(len(calls), 1)
-            # Old enough, but the previous attempt was recent.
-            state = {"cliFallbackAt": 9000}
-            self.assertFalse(sync.sync_cli_limits(state, now=9000 + 60, fetch=fetch))
-            self.assertEqual(len(calls), 1)
-            # Old enough and no recent attempt.
-            self.assertTrue(sync.sync_cli_limits({}, now=6000 + sync.CLI_FALLBACK_SECONDS, fetch=fetch))
-            self.assertEqual(len(calls), 2)
+    def test_fetch_is_throttled_by_sample_attempt_and_failure(self):
+        minute = 60
+        self.assertTrue(quota.due(10000, {}, None))
+        self.assertFalse(quota.due(10000, {}, 10000 - 4 * minute))
+        self.assertTrue(quota.due(10000, {}, 10000 - 5 * minute))
+        self.assertFalse(quota.due(10000, {"attemptAt": 10000 - minute}, None))
+        self.assertFalse(quota.due(10000, {"failedAt": 10000 - 20 * minute}, None))
+        self.assertTrue(quota.due(10000, {"failedAt": 10000 - 30 * minute, "attemptAt": 10000 - 30 * minute}, None))
 
 
 class CodexTests(unittest.TestCase):

@@ -107,12 +107,28 @@ class StatsTests(unittest.TestCase):
             first = stats.collect(home, output, now)
             self.assertEqual(first["total"], 120)
             self.assertEqual(first["last7"], 120)
-            self.assertEqual(first["totals"], {"codex": 50, "claude": 70})
+            self.assertEqual(first["totals"], {"codex": 50, "claude": 70, "antigravity": 0})
             self.assertEqual(first, stats.collect(home, output, now))
             with session.open("ab") as stream:
                 stream.write(b"".join(lines([codex(1100, 100, "2026-11-12T11:00:00Z")])))
                 stream.write(b'{"partial":')
             self.assertEqual(stats.collect(home, output, now)["total"], 220)
+
+    def test_antigravity_steps_count_once_with_cache_reads(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            logs = home / ".gemini/antigravity/brain/conv-1/.system_generated/logs"
+            logs.mkdir(parents=True)
+            step = {"step_index": 3, "type": "PLANNER_RESPONSE", "created_at": "2026-11-12T08:00:00Z",
+                    "model": "gemini", "input_tokens": 10, "cache_read_tokens": 100, "output_tokens": 5}
+            rows = [{"step_index": 0, "type": "USER_INPUT", "created_at": "2026-11-12T07:59:00Z", "content": "hi"},
+                    step, step, dict(step, step_index=4, created_at="2026-11-11T23:00:00Z")]
+            (logs / "transcript.jsonl").write_bytes(b"".join(lines(rows)))
+            (logs / "other.jsonl").write_bytes(b"".join(lines([step])))
+            result = stats.collect(home, home / "output/stats.json", datetime(2026, 11, 12, tzinfo=timezone.utc))
+            self.assertEqual(result["totals"]["antigravity"], 230)
+            self.assertEqual(result["days"]["2026-11-12"]["antigravity"], 115)
+            self.assertEqual(result["days"]["2026-11-11"]["antigravity"], 115)
 
     def test_deleted_transcripts_keep_their_usage(self):
         with tempfile.TemporaryDirectory() as temporary:

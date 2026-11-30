@@ -145,8 +145,18 @@ class InstallerTests(unittest.TestCase):
         settings = {"statusLine": {"type": "command", "command": "my-status-line"}}
         write(self.home / ".claude/settings.json", json.dumps(settings))
         self.install()
-        self.assertEqual(self.settings(), settings)
-        self.assertEqual(self.backups(), [])
+        self.assertEqual(self.settings()["statusLine"], settings["statusLine"])
+
+    def test_quota_hooks_are_added_once_beside_existing_hooks(self):
+        other = {"hooks": [{"type": "command", "command": "other"}]}
+        write(self.home / ".claude/settings.json", json.dumps({"hooks": {"Stop": [other]}}))
+        self.install()
+        self.install()
+        hooks = self.settings()["hooks"]
+        command = f"/usr/bin/python3 '{self.home / NEW / 'claude-quota.py'}' --hook"
+        self.assertEqual(hooks["Stop"], [other, {"hooks": [{"type": "command", "command": command, "timeout": 10}]}])
+        self.assertEqual(len(hooks["UserPromptSubmit"]), 1)
+        self.assertEqual(len(self.backups()), 1)
 
     def test_without_claude_code_no_settings_are_created(self):
         self.install()

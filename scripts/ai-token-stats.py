@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Local transcript usage only. Never reads credentials or sends network requests.
+"""Local transcript usage only (Claude, Codex and Antigravity). Never reads
+credentials or sends network requests.
 
 Run by ai-usage-sync.py once a minute. The cache contains only usage
 metadata, never prompts or responses, and keeps the records of transcripts that
@@ -18,8 +19,10 @@ import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
 
-SOURCES = ("codex", "claude")
+SOURCES = ("codex", "claude", "antigravity")
 TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+# Antigravity logs the uncached input, the cache reads and the output of each step.
+AGY_KEYS = ("input_tokens", "cache_read_tokens", "output_tokens")
 
 
 def number(value):
@@ -33,20 +36,23 @@ def day_key(stamp):
         return None
 
 
-def parse_lines(lines, kind, raw=None):
+def parse_lines(lines, kind, raw=None, conversation=""):
     """Deduplicated usage records. For Claude, `raw` (a Counter) also receives
     every line's tokens without deduplication, by "day|model": the way Claude
-    Code's stats-cache.json counts them, so the two can be compared."""
+    Code's stats-cache.json counts them, so the two can be compared.
+    `conversation` names the Antigravity conversation the lines belong to."""
     records = {}
     previous = None
     for line in lines:
-        if b'"usage"' not in line and b'"token_count"' not in line:
+        if b'"usage"' not in line and b'"token_count"' not in line and b'"output_tokens"' not in line:
             continue
         try:
             event = json.loads(line)
         except (ValueError, UnicodeDecodeError):
             continue
-        stamp = event.get("timestamp")
+        if not isinstance(event, dict):
+            continue
+        stamp = event.get("created_at") if kind == "antigravity" else event.get("timestamp")
         day = day_key(stamp)
         if not day:
             continue
@@ -68,6 +74,14 @@ def parse_lines(lines, kind, raw=None):
                 continue
             identity = json.dumps([stamp, total, last], sort_keys=True)
             source = "codex"
+        elif kind == "antigravity":
+            # One model response per step; the cache reads are part of each
+            # step's prompt, as with Claude.
+            if event.get("type") != "PLANNER_RESPONSE" or "output_tokens" not in event:
+                continue
+            source = "antigravity"
+            tokens = sum(number(event.get(k)) for k in AGY_KEYS)
+            identity = json.dumps(["antigravity", conversation, event.get("step_index"), stamp])
         else:
             if event.get("type") != "assistant":
                 continue
@@ -89,8 +103,12 @@ def parse_lines(lines, kind, raw=None):
 
 
 def read_records(path, kind):
-    """Returns (records, raw); raw is empty for Codex."""
+    """Returns (records, raw); raw is empty for Codex and Antigravity."""
     raw = Counter()
+    if kind == "antigravity":
+        # brain/<conversation>/.system_generated/logs/transcript.jsonl
+        with path.open("rb") as stream:
+            return parse_lines(stream, kind, conversation=path.parents[2].name), {}
     if path.suffix == ".zst":
         binary = shutil.which("zstd") or "/opt/homebrew/bin/zstd"
         with subprocess.Popen([binary, "-dc", str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
@@ -199,10 +217,12 @@ def collect(home, output, now=None):
     now = now or datetime.now(timezone.utc)
     cache_path = output.parent / "ai-token-cache.json"
     roots = [(home / ".codex/sessions", "codex"), (home / ".codex/archived_sessions", "codex"),
-             (home / ".claude/projects", "claude")]
+             (home / ".claude/projects", "claude"), (home / ".gemini/antigravity/brain", "antigravity")]
     signatures = {}
     for root, kind in roots:
         for path in root.rglob("*.jsonl*"):
+            if kind == "antigravity" and (path.name != "transcript.jsonl" or path.parent.name != "logs"):
+                continue
             if path.name.endswith(".jsonl") or path.name.endswith(".jsonl.zst"):
                 try:
                     stat = path.stat()

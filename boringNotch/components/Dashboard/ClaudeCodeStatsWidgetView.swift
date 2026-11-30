@@ -17,10 +17,24 @@ struct ClaudeCodeStats: Decodable, Equatable {
     let readErrors: Int
 }
 
-/// Local Claude and Codex totals with a blended-color daily heat map.
+/// One provider of the token statistics: its key in the stats file, name and color.
+struct TokenProvider {
+    let key: String
+    let name: String
+    let rgb: (red: Double, green: Double, blue: Double)
+
+    var color: Color { Color(red: rgb.red, green: rgb.green, blue: rgb.blue) }
+
+    static let all = [
+        TokenProvider(key: "claude", name: "Claude", rgb: (0.85, 0.47, 0.34)),
+        TokenProvider(key: "codex", name: "Codex", rgb: (0.64, 0.42, 0.92)),
+        TokenProvider(key: "antigravity", name: "Antigravity", rgb: (0.31, 0.56, 0.96)),
+    ]
+}
+
+/// Local Claude, Codex and Antigravity totals with a blended-color daily heat map.
 struct ClaudeCodeStatsWidgetView: View {
-    static let tint = Color(red: 0.85, green: 0.47, blue: 0.34)
-    static let codexTint = Color(red: 0.64, green: 0.42, blue: 0.92)
+    static let tint = TokenProvider.all[0].color
 
     let size: CGSize
 
@@ -78,7 +92,8 @@ struct ClaudeCodeStatsWidgetView: View {
 
     private var details: String {
         guard let stats else { return String(localized: "No usage data yet") }
-        let summary = "Claude: \(Self.compact(stats.totals["claude"] ?? 0))\nCodex: \(Self.compact(stats.totals["codex"] ?? 0))"
+        let summary = shownProviders.map { "\($0.name): \(Self.compact(stats.totals[$0.key] ?? 0))" }
+            .joined(separator: "\n")
         let estimate = (stats.estimated ?? 0) > 0
             ? "\n" + String(localized: "Includes \(Self.compact(stats.estimated ?? 0)) estimated from Claude Code's statistics for sessions whose transcripts were deleted.")
             : ""
@@ -87,10 +102,16 @@ struct ClaudeCodeStatsWidgetView: View {
             + (stats.readErrors > 0 ? "\n" + String(localized: "Some usage files could not be read") : "")
     }
 
+    /// Claude and Codex always; other providers once they have usage.
+    private var shownProviders: [TokenProvider] {
+        TokenProvider.all.filter { $0.key == "claude" || $0.key == "codex" || (stats?.totals[$0.key] ?? 0) > 0 }
+    }
+
     private var legend: some View {
         HStack(spacing: 9) {
-            Label("Claude", systemImage: "circle.fill").foregroundStyle(Self.tint)
-            Label("Codex", systemImage: "circle.fill").foregroundStyle(Self.codexTint)
+            ForEach(shownProviders, id: \.key) { provider in
+                Label(provider.name, systemImage: "circle.fill").foregroundStyle(provider.color)
+            }
         }
         .font(.system(size: 8, weight: .medium))
         .lineLimit(1)
@@ -126,7 +147,7 @@ struct ClaudeCodeStatsWidgetView: View {
                             .minimumScaleFactor(0.8)
                     }
                     .frame(width: size.width < 220 ? 62 : 74, alignment: .leading)
-                    HeatMap(days: stats.days, tint: Self.tint)
+                    HeatMap(days: stats.days, providers: shownProviders)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .padding(.top, 2)
@@ -195,7 +216,7 @@ struct ClaudeCodeStatsWidgetView: View {
 /// shows its date and each provider's tokens; the colors stay blended.
 private struct HeatMap: View {
     let days: [String: [String: Double]]
-    let tint: Color
+    let providers: [TokenProvider]
 
     @State private var hovered: Cell?
 
@@ -293,16 +314,7 @@ private struct HeatMap: View {
                         } else {
                             // Four shades, like the terminal screen.
                             let level = min(3, Int((log10(1 + tokens) / scale) * 4))
-                            let codexShare = min(1, max(0, (usage["codex"] ?? 0) / tokens))
-                            // Deepen the mixed shade instead of desaturating it.
-                            // Pure-provider days keep their legend color; opacity
-                            // remains tied only to the total token volume.
-                            let overlap = 4 * codexShare * (1 - codexShare)
-                            color = Color(
-                                red: (0.85 + (0.64 - 0.85) * codexShare) * (1 - 0.06 * overlap),
-                                green: (0.47 + (0.42 - 0.47) * codexShare) * (1 - 0.35 * overlap),
-                                blue: (0.34 + (0.92 - 0.34) * codexShare) * (1 - 0.04 * overlap)
-                            ).opacity(0.28 + 0.24 * Double(level))
+                            color = Self.blend(usage, total: tokens).opacity(0.28 + 0.24 * Double(level))
                         }
                         let rect = grid.rect(column: column, row: row)
                         context.fill(Path(roundedRect: rect, cornerRadius: grid.side * 0.25), with: .color(color))
@@ -338,10 +350,28 @@ private struct HeatMap: View {
         .help("")
     }
 
+    /// The providers' legend colors mixed by their share of the day. Mixed days
+    /// are deepened instead of desaturated; pure-provider days keep their legend
+    /// color, and opacity remains tied only to the total token volume.
+    private static func blend(_ usage: [String: Double], total: Double) -> Color {
+        var red = 0.0, green = 0.0, blue = 0.0, concentration = 0.0
+        for provider in TokenProvider.all {
+            let share = min(1, max(0, (usage[provider.key] ?? 0) / total))
+            red += provider.rgb.red * share
+            green += provider.rgb.green * share
+            blue += provider.rgb.blue * share
+            concentration += share * share
+        }
+        // 0 for one provider, 1 for an even split of two (as before), capped at 1.
+        let overlap = min(1, 2 * (1 - concentration))
+        return Color(red: red * (1 - 0.06 * overlap), green: green * (1 - 0.35 * overlap),
+                     blue: blue * (1 - 0.04 * overlap))
+    }
+
     private func bubble(for cell: Cell, in size: CGSize) -> some View {
         let usage = days[Self.formatter.string(from: cell.date)] ?? [:]
-        let width: CGFloat = 112
-        let height: CGFloat = 44
+        let width: CGFloat = 124
+        let height: CGFloat = 33 + 11 * CGFloat(providers.count)
         // Beside the square, flipped to stay inside the heat map.
         let x = min(max(cell.rect.midX - width / 2, 0), max(size.width - width, 0))
         let below = cell.rect.maxY + 4
@@ -350,8 +380,9 @@ private struct HeatMap: View {
             Text(verbatim: Self.labelFormatter.string(from: cell.date))
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.secondary)
-            providerLine("Claude", usage["claude"] ?? 0, ClaudeCodeStatsWidgetView.tint)
-            providerLine("Codex", usage["codex"] ?? 0, ClaudeCodeStatsWidgetView.codexTint)
+            ForEach(providers, id: \.key) { provider in
+                providerLine(provider.name, usage[provider.key] ?? 0, provider.color)
+            }
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 5)

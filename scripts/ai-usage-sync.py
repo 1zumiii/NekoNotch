@@ -6,44 +6,31 @@ every source is compared by file signature before anything is parsed.
 
 - Claude App quota: the latest sample of the desktop app's own history, exported
   into the folder the sandboxed app may read (claude-app-quota.json).
-- Claude CLI limits: normally written by claude-statusline.py after every turn
-  of a Claude Code session, so they follow the conversation. This script only
-  asks `claude -p /stats` itself when that file is missing or older than
-  CLI_FALLBACK_SECONDS, which covers usage from other machines while no local
-  session runs.
+- Claude plan limits are not handled here: claude-quota.py fetches them from
+  Claude Code hooks while Claude is in use, and claude-statusline.py writes
+  them after each turn of a terminal session.
 - Codex: the last token count and rate limits of the newest main session,
   written to codex-usage.json beside the other outputs.
 - Token statistics: ai-token-stats.collect, for the Claude Code card.
 
-Nothing here reads credentials; the CLI signs in by itself.
+Nothing here reads credentials or uses the network.
 """
 import importlib.util
 import json
 import os
-import re
-import shutil
-import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path.home()
 STATE = ROOT / "ai-usage-state.json"
 CODEX_OUTPUT = ROOT / "codex-usage.json"
-CLI_LIMITS = ROOT / "claude-cli-limits.json"
 APP_QUOTA = ROOT / "claude-app-quota.json"
 TOKEN_STATS = ROOT / "ai-token-stats.json"
-CLI_FALLBACK_SECONDS = 30 * 60
 CODEX_FORMAT = 2
-
-MONTHS = {m: i for i, m in enumerate(
-    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
-LIVE_LINE = re.compile(r"^Current (session|week)(?: \(([^)]*)\))?: (\d+(?:\.\d+)?)% used(?: · resets (.+))?$")
-RESET = re.compile(r"(?:(\w{3}) (\d{1,2}) at )?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?: \(([^)]+)\))?", re.I)
 
 
 def atomic_json(path, payload, indent=2):
@@ -69,89 +56,6 @@ def load_stats_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-# MARK: Claude CLI fallback
-
-def parse_reset(text, now=None):
-    """Epoch seconds for text like 'Oct 20 at 2am (Australia/Sydney)', or None."""
-    match = RESET.search(text or "")
-    if not match:
-        return None
-    month, day, hour, minute, meridiem, zone = match.groups()
-    try:
-        tz = ZoneInfo(zone) if zone else datetime.now().astimezone().tzinfo
-    except Exception:
-        return None
-    now = (now or datetime.now(timezone.utc)).astimezone(tz)
-    hour = int(hour) % 12 + (12 if meridiem.lower() == "pm" else 0)
-    moment = now.replace(hour=hour, minute=int(minute or 0), second=0, microsecond=0)
-    if month and day:
-        number = MONTHS.get(month.lower())
-        if number is None:
-            return None
-        moment = moment.replace(month=number, day=int(day))
-        if moment < now - timedelta(days=30):
-            moment = moment.replace(year=moment.year + 1)
-    elif moment <= now:
-        moment += timedelta(days=1)
-    return moment.timestamp()
-
-
-def parse_stats(stdout, now=None):
-    """The limits file content from the text `claude -p /stats` prints, or None."""
-    windows = {}
-    for line in stdout.splitlines():
-        match = LIVE_LINE.match(line.strip())
-        if not match:
-            continue
-        kind, qualifier, used, resets = match.groups()
-        key = "five_hour" if kind == "session" else ("seven_day" if (qualifier or "").lower().startswith("all") else None)
-        if key and key not in windows:
-            windows[key] = {"used": float(used), "resets_at": parse_reset(resets, now)}
-    if not windows:
-        return None
-    return {"t": time.time(), **windows}
-
-
-def fetch_cli_limits():
-    binary = shutil.which("claude") or str(HOME / ".local/bin/claude")
-    if not os.path.exists(binary):
-        return None
-    result = subprocess.run(
-        [binary, "-p", "--no-session-persistence", "/stats"],
-        capture_output=True, text=True, timeout=45, cwd=str(ROOT),
-        env={**os.environ, "NO_COLOR": "1",
-             "PATH": f"{HOME}/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"},
-    )
-    return parse_stats(result.stdout)
-
-
-def cli_limits_age(now=None):
-    """Seconds since the limits file was written, by its own sample time."""
-    try:
-        sample = json.loads(CLI_LIMITS.read_text(encoding="utf-8")).get("t")
-    except (OSError, ValueError, AttributeError):
-        return None
-    if not isinstance(sample, (int, float)):
-        return None
-    return (now if now is not None else time.time()) - sample
-
-
-def sync_cli_limits(state, now=None, fetch=fetch_cli_limits):
-    now = now if now is not None else time.time()
-    age = cli_limits_age(now)
-    if age is not None and age < CLI_FALLBACK_SECONDS:
-        return False
-    # The attempt time is remembered so a failing CLI is not retried every minute.
-    if now - state.get("cliFallbackAt", 0) < CLI_FALLBACK_SECONDS:
-        return False
-    state["cliFallbackAt"] = now
-    limits = fetch()
-    if limits is None:
-        return False
-    atomic_json(CLI_LIMITS, limits)
-    return True
 
 
 # MARK: Codex
@@ -284,11 +188,11 @@ def main():
         state = json.loads(STATE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         state = {}
+    state.pop("cliFallbackAt", None)
     previous = dict(state)
     stats = load_stats_module()
     jobs = (
         ("Claude App quota", lambda: stats.export_app_quota(HOME, APP_QUOTA)),
-        ("Claude CLI limits", lambda: sync_cli_limits(state)),
         ("Codex", lambda: sync_codex(state)),
         ("token stats", lambda: stats.collect(HOME, TOKEN_STATS)),
     )
