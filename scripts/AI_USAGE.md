@@ -43,6 +43,7 @@ subfolder.
 | `claude-app-quota.json` | `ai-usage-sync.py`, from the desktop app's own `~/Library/Application Support/Claude/plan-usage-history.json` | Claude, App |
 | `claude-cli-limits.json` | `claude-quota.py` from the Claude Code hooks; `claude-statusline.py` after every turn of a terminal session | Claude, CLI |
 | `codex-usage.json` | `ai-usage-sync.py`, from the newest main Codex session | Codex |
+| `antigravity-context.json` | `ai-usage-sync.py`, from the newest top-level Antigravity conversation | AGY (context) |
 | `ai-token-stats.json` | `ai-usage-sync.py`, through `ai-token-stats.collect` | AI Tokens (Claude, Codex and Antigravity) |
 
 ## Claude plan limits
@@ -104,6 +105,17 @@ local Codex use would have produced a newer token count. Codex use on another
 machine is not seen until a local session runs. The desktop app writes its history only
 now and then (gaps of hours are normal), so the sample from `claude-quota.py` is
 usually the one shown.
+
+Antigravity is the third tab (AGY). Antigravity shows no quota locally, so this
+tab shows the context of the newest top-level conversation instead: its title
+and model, the tokens of its last model step against the model's window, and how
+often it was compacted. The conversation is the newest one in
+`~/.gemini/antigravity/conversation_summaries.db` that is not a subagent; without
+that database, the newest transcript is used. A step's context is its uncached
+input, cache reads and output. After a compaction (a `CHECKPOINT` step) only the
+summary remains. The transcripts do not record the window, so the collector uses
+512K for Gemini models, the point where Antigravity compacted a conversation on
+its own, and 200K for Claude models (`AGY_WINDOWS` in `ai-usage-sync.py`).
 
 Decoder checks, from the repository root:
 

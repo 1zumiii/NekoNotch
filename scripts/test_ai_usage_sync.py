@@ -95,5 +95,37 @@ class CodexTests(unittest.TestCase):
         self.assertIsNone(sync.codex_snapshot(['{"type":"turn_context","payload":{}}', "not json"]))
 
 
+def agy_step(kind, stamp, model=None, uncached=0, cached=0, output=0):
+    return json.dumps({"type": kind, "created_at": stamp, "model": model, "input_tokens": uncached,
+                       "cache_read_tokens": cached, "output_tokens": output})
+
+
+class AntigravityTests(unittest.TestCase):
+    def test_context_is_the_last_model_step(self):
+        lines = [agy_step("USER_INPUT", "2026-12-02T07:00:00Z"),
+                 agy_step("PLANNER_RESPONSE", "2026-12-02T07:01:00Z", "gemini-4-neon-medium", 1000, 9000, 500),
+                 "not json",
+                 agy_step("PLANNER_RESPONSE", "2026-12-02T07:02:00Z", "gemini-4-neon-medium", 2000, 100000, 1000),
+                 agy_step("GENERIC", "2026-12-02T07:03:00Z")]
+        snapshot = sync.agy_snapshot(lines, "Fix the IME")
+        self.assertEqual(snapshot["title"], "Fix the IME")
+        self.assertEqual(snapshot["lastUpdatedDate"], "2026-12-02T07:02:00Z")
+        self.assertEqual(snapshot["metrics"], [
+            {"title": "Model", "formattedValue": "gemini-4-neon-medium"},
+            {"title": "Context", "formattedValue": "103K / 512K", "normalizedValue": 0.2012},
+            {"title": "Compactions", "formattedValue": "0"}])
+
+    def test_a_compaction_leaves_only_its_summary(self):
+        lines = [agy_step("PLANNER_RESPONSE", "2026-12-02T07:01:00Z", "claude-opus-5-5-medium", 0, 150000, 0),
+                 agy_step("CHECKPOINT", "2026-12-02T07:02:00Z", None, 2000, 150000, 4000)]
+        snapshot = sync.agy_snapshot(lines)
+        self.assertEqual(snapshot["title"], "Antigravity")
+        self.assertEqual(snapshot["metrics"][1]["formattedValue"], "4K / 200K")
+        self.assertEqual(snapshot["metrics"][2]["formattedValue"], "1")
+
+    def test_no_model_step_means_no_snapshot(self):
+        self.assertIsNone(sync.agy_snapshot([agy_step("USER_INPUT", "2026-12-02T07:00:00Z")]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -98,6 +98,32 @@ struct UsageSnapshot: Decodable, Equatable {
         metrics.first { $0.title == "Model" }?.formattedValue
     }
 
+    /// Antigravity: the conversation's context, formatted "119K / 512K".
+    var context: UsageMetric? {
+        metrics.first { $0.title == "Context" && $0.normalizedValue != nil }
+    }
+
+    var compactions: Int {
+        metrics.first { $0.title == "Compactions" }.flatMap { Int($0.formattedValue) } ?? 0
+    }
+
+    /// "gemini-4-neon-medium" → "Gemini 4 Neon", "claude-opus-5-5-high" → "Opus 5.5".
+    /// The trailing effort level is dropped; anything else is returned unchanged.
+    static func shortAgyModelName(_ raw: String) -> String {
+        var parts = raw.lowercased().split(separator: "-").map(String.init)
+        if let last = parts.last, ["low", "medium", "high", "max"].contains(last) { parts.removeLast() }
+        func word(_ part: String) -> String { part.prefix(1).uppercased() + part.dropFirst() }
+        switch parts.first {
+        case "gemini" where parts.count >= 2:
+            return parts.map(word).joined(separator: " ")
+        case "claude" where parts.count >= 3:
+            let version = parts.dropFirst(2).joined(separator: ".")
+            return word(parts[1]) + " " + version
+        default:
+            return raw
+        }
+    }
+
     private static func isWindowTitle(_ title: String) -> Bool {
         guard let last = title.last, "mhd".contains(last) else { return false }
         return Double(title.dropLast()) != nil
@@ -137,7 +163,16 @@ struct UsageSource: Identifiable {
         tint: Color(red: 0.36, green: 0.62, blue: 1.0)
     )
 
-    static let all: [UsageSource] = [claude, codex]
+    /// The context of the newest Antigravity conversation, not a quota.
+    static let antigravity = UsageSource(
+        id: "antigravity",
+        displayName: "AGY",
+        icon: "sparkles",
+        relativePath: "Library/Application Support/NekoNotch/antigravity-context.json",
+        tint: Color(red: 0.21, green: 0.74, blue: 0.84)
+    )
+
+    static let all: [UsageSource] = [claude, codex, antigravity]
 
     static let claudeCLI = UsageSource(
         id: "claudeCLI", displayName: "Claude CLI", icon: "staroflife",

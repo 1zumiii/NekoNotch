@@ -16,27 +16,32 @@ struct UsageWidgetView: View {
     @AppStorage("claudeQuotaClient") private var claudeClient = "app"
     @Default(.claudeMergeSameAccount) private var mergeSameAccount
 
-    /// The quota card: Claude (App / CLI, or both merged) and Codex behind one switch.
+    /// The quota card: Claude (App / CLI, or both merged), Codex and the
+    /// Antigravity context behind one switch.
     private var isClaude: Bool { source.id == "claude" }
     /// One account behind both Claude clients: one Claude tab, the fresher sample wins.
     private var isMerged: Bool { isClaude && mergeSameAccount && store.snapshots["claude"]?.sameAccount == true }
     private var showsCodex: Bool { isClaude && claudeClient == "codex" }
+    /// Antigravity has no quota file; its tab shows the newest conversation's context.
+    private var showsAgy: Bool { isClaude && claudeClient == "agy" }
     /// The source on screen: its tint, icon and fallback title.
-    private var shown: UsageSource { showsCodex ? .codex : source }
+    private var shown: UsageSource { showsCodex ? .codex : showsAgy ? .antigravity : source }
     /// Icons, not names: three names do not fit beside the title at 4 columns.
     private var tabs: [(label: String, icon: String, value: String)] {
-        let codex = ("Codex", UsageSource.codex.icon, "codex")
+        let others = [("Codex", UsageSource.codex.icon, "codex"),
+                      ("Antigravity", UsageSource.antigravity.icon, "agy")]
         return isMerged
-            ? [("Claude", UsageSource.claude.icon, "app"), codex]
-            : [("Claude App", "macwindow", "app"), ("Claude CLI", "terminal", "cli"), codex]
+            ? [("Claude", UsageSource.claude.icon, "app")] + others
+            : [("Claude App", "macwindow", "app"), ("Claude CLI", "terminal", "cli")] + others
     }
     private func isSelected(_ value: String) -> Bool {
         // Merged, the CLI choice is part of the single Claude tab.
-        isMerged && value == "app" ? !showsCodex : claudeClient == value
+        isMerged && value == "app" ? !showsCodex && !showsAgy : claudeClient == value
     }
     private var snapshot: UsageSnapshot? {
         guard isClaude else { return store.snapshots[source.id] }
         if showsCodex { return store.snapshots["codex"]?.codexDisplay(at: Date()) }
+        if showsAgy { return store.snapshots["antigravity"] }
         if isMerged {
             return UsageSnapshot.fresher(store.snapshots["claude"], store.snapshots["claudeCLI"], at: Date())
         }
@@ -88,6 +93,11 @@ struct UsageWidgetView: View {
 
     private func sampleDescription(at now: Date) -> String {
         guard let snapshot else { return String(localized: "No usage data yet") }
+        if showsAgy, let model = snapshot.model {
+            let date = snapshot.lastUpdatedDate?.formatted(date: .abbreviated, time: .standard) ?? "—"
+            return snapshot.title + "\n" + model + " · " + compactionText(snapshot)
+                + "\n" + String(localized: "Last step") + ": " + date
+        }
         let age = Freshness.text(of: snapshot.lastUpdatedDate, at: now) ?? "—"
         let date = snapshot.lastUpdatedDate?.formatted(date: .abbreviated, time: .standard) ?? "—"
         return snapshot.title + " · " + age + "\n" + String(localized: "Updated") + ": " + date
@@ -103,7 +113,12 @@ struct UsageWidgetView: View {
                         clientSelector
                     }
                     HStack(spacing: 6) {
-                        if let snapshot {
+                        if showsAgy, let snapshot, let context = snapshot.context {
+                            Text(verbatim: String(localized: "Context") + " "
+                                 + percentText(context) + " · " + context.formattedValue)
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            Spacer(minLength: 0)
+                        } else if !showsAgy, let snapshot {
                             ForEach(snapshot.windows, id: \.title) { metric in
                                 Text(verbatim: metric.title + " " + metric.formattedValue)
                                     .font(.system(size: 10, weight: .semibold, design: .rounded))
@@ -134,7 +149,9 @@ struct UsageWidgetView: View {
             DashboardCard(icon: icon, tint: tint, title: title, subtitle: subtitle.isEmpty ? nil : subtitle) {
                 if isClaude { clientSelector } else { FreshnessDot(date: date, now: context.date) }
             } content: {
-                if let snapshot {
+                if showsAgy, let snapshot, let context = snapshot.context {
+                    agyContext(snapshot, context: context)
+                } else if !showsAgy, let snapshot {
                     rings(snapshot)
                 } else {
                     emptyState
@@ -180,6 +197,71 @@ struct UsageWidgetView: View {
                 label: metric.title,
                 tint: tint
             )        }
+    }
+
+    // MARK: Antigravity context
+
+    private func percentText(_ metric: UsageMetric) -> String {
+        "\(Int(((metric.normalizedValue ?? 0) * 100).rounded()))%"
+    }
+
+    private func compactionText(_ snapshot: UsageSnapshot) -> String {
+        snapshot.compactions == 0
+            ? String(localized: "Not compacted")
+            : String(localized: "Compacted \(snapshot.compactions) times")
+    }
+
+    /// The ring and the token count lead, the model and the compaction state
+    /// follow. The conversation title, a name Antigravity makes up, sits on
+    /// one line at the bottom; the whole title is in the tooltip.
+    @ViewBuilder
+    private func agyContext(_ snapshot: UsageSnapshot, context: UsageMetric) -> some View {
+        let diameter = min(max(min(size.height - 74, (size.width - 18) * 0.44), 44), 72)
+        let parts = context.formattedValue.components(separatedBy: " / ")
+        Spacer(minLength: 4)
+        HStack(spacing: 10) {
+            GaugeRing(
+                fraction: context.normalizedValue ?? 0,
+                valueText: percentText(context),
+                label: String(localized: "Context"),
+                tint: tint,
+                diameter: diameter
+            )
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(verbatim: parts[0])
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                    if parts.count > 1 {
+                        Text(verbatim: "/ " + parts[1])
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                if let model = snapshot.model {
+                    Text(verbatim: UsageSnapshot.shortAgyModelName(model))
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Text(compactionText(snapshot))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 4)
+        Spacer(minLength: 6)
+        Text(verbatim: snapshot.title)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.horizontal, 4)
+            .help(snapshot.title)
     }
 
     // MARK: One row tall

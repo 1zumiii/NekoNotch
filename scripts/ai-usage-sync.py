@@ -181,6 +181,117 @@ def sync_codex(state):
     state["codex"] = current
 
 
+# MARK: Antigravity
+
+AGY_BRAIN = HOME / ".gemini/antigravity/brain"
+AGY_SUMMARIES = HOME / ".gemini/antigravity/conversation_summaries.db"
+AGY_OUTPUT = ROOT / "antigravity-context.json"
+AGY_FORMAT = 1
+# The transcripts do not record the model's window. Antigravity compacted a
+# gemini-4 conversation on its own at about 511K tokens, so Gemini models are
+# measured against 512K; Claude models against their 200K window.
+AGY_WINDOWS = (("claude", 200_000), ("", 512_000))
+
+
+def agy_window(model):
+    name = (model or "").lower()
+    return next(size for prefix, size in AGY_WINDOWS if name.startswith(prefix))
+
+
+def agy_transcript(conversation):
+    return AGY_BRAIN / conversation / ".system_generated/logs/transcript.jsonl"
+
+
+def agy_conversation():
+    """(id, title) of the newest top-level conversation; subagents have their
+    own context and stay off the card. Without the summaries database, the
+    newest transcript stands and the title is empty."""
+    import sqlite3
+    query = ("SELECT conversation_id, title FROM conversation_summaries "
+             "WHERE nesting_depth = 0 AND parent_conversation_id = '' "
+             "ORDER BY last_modified_time DESC LIMIT 20")
+    # While Antigravity holds the database, a read-only open can fail with
+    # "unable to open database file"; an immutable open still reads it.
+    for mode in ("mode=ro", "immutable=1"):
+        try:
+            db = sqlite3.connect("file:" + str(AGY_SUMMARIES) + "?" + mode, uri=True, timeout=1)
+            try:
+                rows = db.execute(query).fetchall()
+            finally:
+                db.close()
+        except Exception:
+            continue
+        for conversation, title in rows:
+            if agy_transcript(conversation).exists():
+                return conversation, title or ""
+        break
+    newest = None
+    for path in AGY_BRAIN.glob("*/.system_generated/logs/transcript.jsonl"):
+        try:
+            mtime = path.stat().st_mtime_ns
+        except OSError:
+            continue
+        if newest is None or mtime > newest[0]:
+            newest = (mtime, path.parents[2].name)
+    return (newest[1], "") if newest else None
+
+
+def agy_snapshot(lines, title=""):
+    """The context card from a transcript's lines, or None before the first model step.
+    A model step's uncached input, cache reads and output are what the next step
+    starts from. After a compaction only the summary (the checkpoint's output) remains."""
+    model = None
+    used = None
+    sampled = None
+    compactions = 0
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except (ValueError, TypeError):
+            continue
+        kind = event.get("type")
+        if kind == "PLANNER_RESPONSE":
+            model = event.get("model") or model
+            used = sum(int(event.get(k) or 0) for k in ("input_tokens", "cache_read_tokens", "output_tokens"))
+        elif kind == "CHECKPOINT":
+            compactions += 1
+            used = int(event.get("output_tokens") or 0)
+        else:
+            continue
+        sampled = event_time(event.get("created_at")) or sampled
+    if used is None or sampled is None:
+        return None
+    window = agy_window(model)
+    context = percentage_metric("Context", used / window * 100)
+    context["formattedValue"] = f"{used / 1000:.0f}K / {window / 1000:.0f}K"
+    metrics = [{"title": "Model", "formattedValue": model or "Antigravity"}, context,
+               {"title": "Compactions", "formattedValue": str(compactions)}]
+    return {"title": title or "Antigravity", "symbol": "sparkles", "metrics": metrics,
+            "lastUpdatedDate": iso_utc(sampled)}
+
+
+def sync_antigravity(state):
+    found = agy_conversation()
+    if found is None:
+        return
+    conversation, title = found
+    # Without the database the title is unknown, not empty: keep the last one
+    # read for this conversation.
+    if title:
+        state["antigravityTitle"] = [conversation, title]
+    elif (state.get("antigravityTitle") or [None])[0] == conversation:
+        title = state["antigravityTitle"][1]
+    transcript = agy_transcript(conversation)
+    current = signature(transcript) + [title, AGY_FORMAT]
+    if state.get("antigravity") == current and AGY_OUTPUT.exists():
+        return
+    with transcript.open(encoding="utf-8") as stream:
+        snapshot = agy_snapshot(stream, title)
+    if snapshot is not None:
+        atomic_json(AGY_OUTPUT, snapshot, indent=None)
+    state["antigravity"] = current
+
+
 # MARK: Main
 
 def main():
@@ -194,6 +305,7 @@ def main():
     jobs = (
         ("Claude App quota", lambda: stats.export_app_quota(HOME, APP_QUOTA)),
         ("Codex", lambda: sync_codex(state)),
+        ("Antigravity context", lambda: sync_antigravity(state)),
         ("token stats", lambda: stats.collect(HOME, TOKEN_STATS)),
     )
     for name, job in jobs:
