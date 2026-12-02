@@ -118,6 +118,7 @@ Keep the information you care about in one customizable dashboard.
 
 - **Flexible layout:** Arrange and resize cards on a grid to create your own dashboard.
 - **Quota tracking:** Monitor Claude and Codex usage limits, with support for switching between Claude App and CLI accounts.
+- **AGY context tracking:** The AGY tab of the quota card shows the context use, model and compaction count of the newest Antigravity conversation.
 - **AI usage tracking:** Track combined token usage across Claude, Codex, and Antigravity (AGY), with a daily activity heatmap.
 - **Usage filtering:** Select a service from the legend to view its individual usage, or hover over a day for detailed usage and percentage breakdowns.
 

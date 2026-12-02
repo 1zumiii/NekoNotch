@@ -118,6 +118,7 @@ NekoNotch 基于 [Boring Notch](https://github.com/TheBoredTeam/boring.notch) v2
 
 - **自由布局**：基于网格自由调整卡片的位置与尺寸。
 - **额度监测**：查看 Claude 和 Codex 的额度使用情况，支持在 Claude 的 App 与 CLI 账户之间切换。
+- **AGY 上下文监测**：额度卡的 AGY 页签显示最新一个 Antigravity 会话的上下文占用、所用模型和压缩次数。
 - **AI 用量统计**：汇总 Claude、Codex 和 Antigravity（AGY）的 Token 用量，通过热力图直观展示每日使用趋势。
 - **用量筛选**：点击图例查看指定服务的用量，悬停于热力图查看每日用量及各服务的占比。
 
