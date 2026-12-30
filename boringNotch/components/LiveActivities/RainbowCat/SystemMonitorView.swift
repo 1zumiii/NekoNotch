@@ -99,12 +99,15 @@ final class SystemMonitorReader {
         return memory
     }
 
+    /// The space that is actually free. The "important usage" figure adds
+    /// what macOS reports as purgeable, and that report can be far larger
+    /// than anything it is able to free.
     private static func disk() -> SystemMonitorSnapshot.Disk? {
-        let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
+        let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityKey]
         guard let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys),
               let total = values.volumeTotalCapacity,
-              let free = values.volumeAvailableCapacityForImportantUsage else { return nil }
-        return .init(total: Int64(total), free: free)
+              let free = values.volumeAvailableCapacity else { return nil }
+        return .init(total: Int64(total), free: Int64(free))
     }
 
     /// The smart battery's own figures, one property at a time instead of
