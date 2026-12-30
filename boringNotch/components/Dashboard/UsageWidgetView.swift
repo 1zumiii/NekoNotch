@@ -26,13 +26,15 @@ struct UsageWidgetView: View {
     private var showsAgy: Bool { isClaude && claudeClient == "agy" }
     /// The source on screen: its tint, icon and fallback title.
     private var shown: UsageSource { showsCodex ? .codex : showsAgy ? .antigravity : source }
-    /// Icons, not names: three names do not fit beside the title at 4 columns.
+    /// The sources behind the switch. Only the chosen one's icon sits beside
+    /// the title; the names are in its menu, as four icons crowded the title
+    /// out at 4 columns.
     private var tabs: [(label: String, icon: String, value: String)] {
         let others = [("Codex", UsageSource.codex.icon, "codex"),
                       ("Antigravity", UsageSource.antigravity.icon, "agy")]
         return isMerged
             ? [("Claude", UsageSource.claude.icon, "app")] + others
-            : [("Claude App", "macwindow", "app"), ("Claude CLI", "terminal", "cli")] + others
+            : [("Claude App", UsageSource.claude.icon, "app"), ("Claude CLI", "terminal", "cli")] + others
     }
     private func isSelected(_ value: String) -> Bool {
         // Merged, the CLI choice is part of the single Claude tab.
@@ -66,29 +68,43 @@ struct UsageWidgetView: View {
     }
 
     private var clientSelector: some View {
-        HStack(spacing: 1) {
-            ForEach(tabs, id: \.value) { tab in
-                clientButton(tab.label, icon: tab.icon, value: tab.value)
+        let current = tabs.first { isSelected($0.value) } ?? tabs[0]
+        // An inline picker: the menu draws its own checkmark, so each item
+        // keeps one icon. Swapping an item's icon for a checkmark left the
+        // menu showing stale icons.
+        let selection = Binding(get: { current.value }, set: { claudeClient = $0 })
+        return Menu {
+            Picker(selection: selection) {
+                ForEach(tabs, id: \.value) { tab in
+                    Label(tab.label, systemImage: tab.icon).tag(tab.value)
+                }
+            } label: {
+                EmptyView()
             }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: current.icon)
+                    .font(.system(size: 9, weight: .semibold))
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 6, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 7)
+            .frame(height: 18)
+            .background(Capsule().fill(tint.opacity(0.40)))
+            .contentShape(Capsule())
         }
-        .padding(2)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-        .fixedSize()
-    }
-
-    private func clientButton(_ label: String, icon: String, value: String) -> some View {
-        Button { claudeClient = value } label: {
-            Image(systemName: icon)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(isSelected(value) ? Color.white : Color.secondary)
-                .frame(width: 20, height: 16)
-                .background(Capsule().fill(isSelected(value) ? tint.opacity(0.40) : Color.clear))
-                .contentShape(Capsule())
-        }
+        // The borderless style draws only the label's icon; a plain button
+        // keeps the capsule and the chevron.
+        .menuStyle(.button)
         .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected(value) ? .isSelected : [])
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(current.label)
+        .accessibilityLabel(current.label)
     }
 
     private func sampleDescription(at now: Date) -> String {
